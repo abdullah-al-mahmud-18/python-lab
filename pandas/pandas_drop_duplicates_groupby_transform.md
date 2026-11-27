@@ -1,43 +1,89 @@
 # pandas: `drop_duplicates`, `groupby`, `transform` — every parameter explained
 
-> Written against the **pandas 3.1.1** docs. All outputs below were produced by actually running the code on pandas 3.1.1 (numpy 2.5.3).
+> Written against the **pandas 3.1.1** docs. Every output below comes from running the code on pandas 3.1.1 (numpy 2.5.3).
+>
+> When a result is long (around 30 rows), the output is trimmed with `.head()`, or it shows only the rows that changed. Each block says which one.
 
 ---
 
 ## 0. The one dataset used everywhere
 
-A small employee table (salary and bonus in thousand BDT). It was designed on purpose to contain:
+A 30-row employee table (salary and bonus in thousand BDT). It contains, on purpose:
 
-- **exact duplicate rows** (rows 0 and 2: Rafi)
-- **partial duplicates** (rows 1 and 4: Mina, same name/dept/city, different salary)
-- **a missing group key** (row 7: Nila has `dept = None` → `NaN`)
-- a column we can turn **categorical** and a pair of columns we can turn into a **MultiIndex**
+| Trap | Rows | Used to show |
+|---|---|---|
+| **Exact duplicate rows** | Rafi (0, 2), Sara (5, 14), Karim (6, 27) | `drop_duplicates` default |
+| **Same person, different salary** | Mina (1, 4: 40 → 42), Tanvir (3, 20: 65 → 68) | `subset`, `keep` |
+| **Same name, different person** | Jui in IT (9) and Jui in Sales (25) | `subset='name'` vs `['name','dept']` |
+| **Missing department** | Nila (7), Shanto (17) | `dropna` |
+| 4 departments × 3 cities | — | `groupby` by list, `level` |
 
 ```python
 import numpy as np
 import pandas as pd
 
 df = pd.DataFrame({
-    "name":   ["Rafi", "Mina", "Rafi", "Tanvir", "Mina", "Sara", "Karim", "Nila"],
-    "dept":   ["IT", "HR", "IT", "IT", "HR", "Sales", "Sales", None],
-    "city":   ["Dhaka", "Ctg", "Dhaka", "Dhaka", "Ctg", "Dhaka", "Sylhet", "Dhaka"],
-    "salary": [50, 40, 50, 65, 42, 55, 48, 45],
-    "bonus":  [5, 4, 5, 8, 4, 6, 5, 3],
+    "name": ["Rafi", "Mina", "Rafi", "Tanvir", "Mina", "Sara", "Karim", "Nila", "Arif", "Jui",
+             "Sabbir", "Tania", "Hasan", "Rumi", "Sara", "Faisal", "Lima", "Shanto", "Nabil", "Priya",
+             "Tanvir", "Mitu", "Rakib", "Sumi", "Jamal", "Jui", "Omar", "Karim", "Ruma", "Zahid"],
+    "dept": ["IT", "HR", "IT", "IT", "HR", "Sales", "Sales", None, "Finance", "IT",
+             "HR", "Sales", "Finance", "IT", "Sales", "Sales", "HR", None, "IT", "Finance",
+             "IT", "HR", "Sales", "Finance", "IT", "Sales", "HR", "Sales", "Finance", "IT"],
+    "city": ["Dhaka", "Ctg", "Dhaka", "Dhaka", "Ctg", "Dhaka", "Sylhet", "Dhaka", "Ctg", "Sylhet",
+             "Dhaka", "Ctg", "Dhaka", "Ctg", "Dhaka", "Sylhet", "Sylhet", "Ctg", "Dhaka", "Sylhet",
+             "Dhaka", "Ctg", "Dhaka", "Ctg", "Sylhet", "Ctg", "Dhaka", "Sylhet", "Dhaka", "Ctg"],
+    "salary": [50, 40, 50, 65, 42, 55, 48, 45, 70, 58,
+               38, 52, 75, 61, 55, 47, 41, 44, 72, 66,
+               68, 39, 53, 69, 57, 50, 43, 48, 71, 63],
+    "bonus": [5, 4, 5, 8, 4, 6, 5, 3, 9, 6,
+              3, 5, 10, 7, 6, 4, 4, 3, 9, 8,
+              8, 3, 5, 8, 6, 5, 4, 5, 9, 7],
 })
 print(df)
 ```
 
 ```
-     name   dept    city  salary  bonus
-0    Rafi     IT   Dhaka      50      5
-1    Mina     HR     Ctg      40      4
-2    Rafi     IT   Dhaka      50      5
-3  Tanvir     IT   Dhaka      65      8
-4    Mina     HR     Ctg      42      4
-5    Sara  Sales   Dhaka      55      6
-6   Karim  Sales  Sylhet      48      5
-7    Nila    NaN   Dhaka      45      3
+      name     dept    city  salary  bonus
+0     Rafi       IT   Dhaka      50      5
+1     Mina       HR     Ctg      40      4
+2     Rafi       IT   Dhaka      50      5
+3   Tanvir       IT   Dhaka      65      8
+4     Mina       HR     Ctg      42      4
+5     Sara    Sales   Dhaka      55      6
+6    Karim    Sales  Sylhet      48      5
+7     Nila      NaN   Dhaka      45      3
+8     Arif  Finance     Ctg      70      9
+9      Jui       IT  Sylhet      58      6
+10  Sabbir       HR   Dhaka      38      3
+11   Tania    Sales     Ctg      52      5
+12   Hasan  Finance   Dhaka      75     10
+13    Rumi       IT     Ctg      61      7
+14    Sara    Sales   Dhaka      55      6
+15  Faisal    Sales  Sylhet      47      4
+16    Lima       HR  Sylhet      41      4
+17  Shanto      NaN     Ctg      44      3
+18   Nabil       IT   Dhaka      72      9
+19   Priya  Finance  Sylhet      66      8
+20  Tanvir       IT   Dhaka      68      8
+21    Mitu       HR     Ctg      39      3
+22   Rakib    Sales   Dhaka      53      5
+23    Sumi  Finance     Ctg      69      8
+24   Jamal       IT  Sylhet      57      6
+25     Jui    Sales     Ctg      50      5
+26    Omar       HR   Dhaka      43      4
+27   Karim    Sales  Sylhet      48      5
+28    Ruma  Finance   Dhaka      71      9
+29   Zahid       IT     Ctg      63      7
 ```
+
+**Helper used in §1** to show only the rows a call removed:
+
+```python
+def dropped(result):
+    return df.loc[df.index.difference(result.index)]
+```
+
+It takes the original index, subtracts the result's index, and returns the missing rows.
 
 ---
 
@@ -47,66 +93,127 @@ print(df)
 DataFrame.drop_duplicates(subset=None, *, keep='first', inplace=<no_default>, ignore_index=False)
 ```
 
-**What it does:** removes rows that repeat. Two rows are "duplicates" if they have equal values in the columns you check. The **index is never compared**, only column values.
+**What it does:** it removes rows that repeat. Two rows are duplicates when their values are equal in the columns being checked. The **index is never compared**, only the column values.
 
 **Returns:** a new `DataFrame`, or `None` if `inplace=True`.
 
-Only `subset` may be passed positionally; everything after `*` must be passed by keyword (`df.drop_duplicates(["name"], keep="last")` is fine, `df.drop_duplicates(["name"], "last")` is a `TypeError`).
+Only `subset` can be passed positionally. Everything after `*` must be passed by keyword: `df.drop_duplicates(["name"], keep="last")` works, but `df.drop_duplicates(["name"], "last")` raises `TypeError`.
 
 ### 1.1 Default call (no parameters)
 
-All columns are compared. Only rows 0 and 2 match in **every** column, so row 2 is dropped. Mina's rows survive because their salaries differ.
+All columns are compared, so only the three exact duplicates go (rows 2, 14, 27). Mina and Tanvir survive because their salaries differ. Both Juis survive because their dept, city and salary differ.
 
 ```python
-df.drop_duplicates()
+r = df.drop_duplicates()
+print(r.shape)
+print(r)
+```
+
+```
+(27, 5)
+      name     dept    city  salary  bonus
+0     Rafi       IT   Dhaka      50      5
+1     Mina       HR     Ctg      40      4
+3   Tanvir       IT   Dhaka      65      8
+4     Mina       HR     Ctg      42      4
+5     Sara    Sales   Dhaka      55      6
+6    Karim    Sales  Sylhet      48      5
+7     Nila      NaN   Dhaka      45      3
+8     Arif  Finance     Ctg      70      9
+9      Jui       IT  Sylhet      58      6
+10  Sabbir       HR   Dhaka      38      3
+11   Tania    Sales     Ctg      52      5
+12   Hasan  Finance   Dhaka      75     10
+13    Rumi       IT     Ctg      61      7
+15  Faisal    Sales  Sylhet      47      4
+16    Lima       HR  Sylhet      41      4
+17  Shanto      NaN     Ctg      44      3
+18   Nabil       IT   Dhaka      72      9
+19   Priya  Finance  Sylhet      66      8
+20  Tanvir       IT   Dhaka      68      8
+21    Mitu       HR     Ctg      39      3
+22   Rakib    Sales   Dhaka      53      5
+23    Sumi  Finance     Ctg      69      8
+24   Jamal       IT  Sylhet      57      6
+25     Jui    Sales     Ctg      50      5
+26    Omar       HR   Dhaka      43      4
+28    Ruma  Finance   Dhaka      71      9
+29   Zahid       IT     Ctg      63      7
+```
+
+```python
+print(dropped(r))
 ```
 
 ```
      name   dept    city  salary  bonus
+2    Rafi     IT   Dhaka      50      5
+14   Sara  Sales   Dhaka      55      6
+27  Karim  Sales  Sylhet      48      5
+```
+
+Want to see every row involved in a duplicate *before* dropping? Use `df[df.duplicated(keep=False)]`:
+
+```
+     name   dept    city  salary  bonus
 0    Rafi     IT   Dhaka      50      5
-1    Mina     HR     Ctg      40      4
-3  Tanvir     IT   Dhaka      65      8
-4    Mina     HR     Ctg      42      4
+2    Rafi     IT   Dhaka      50      5
 5    Sara  Sales   Dhaka      55      6
 6   Karim  Sales  Sylhet      48      5
-7    Nila    NaN   Dhaka      45      3
+14   Sara  Sales   Dhaka      55      6
+27  Karim  Sales  Sylhet      48      5
 ```
 
 ### 1.2 `subset` — which columns decide "duplicate"
 
-- Type: one column label, or a list of labels. Default `None` = all columns.
-- Use it when only some columns define identity (e.g., "same person" = same name + dept).
+- Type: one column label, or a list of labels. The default `None` means all columns.
+- Use it when only some columns define identity. Example: "same employee" means same name and same dept, even if the salary changed.
 
-**Single label:**
-
-```python
-df.drop_duplicates(subset="name")
-```
-
-```
-     name   dept    city  salary  bonus
-0    Rafi     IT   Dhaka      50      5
-1    Mina     HR     Ctg      40      4
-3  Tanvir     IT   Dhaka      65      8
-5    Sara  Sales   Dhaka      55      6
-6   Karim  Sales  Sylhet      48      5
-7    Nila    NaN   Dhaka      45      3
-```
-
-Now both row 2 (second Rafi) and row 4 (second Mina) are gone, because only `name` is checked.
-
-**List of labels:**
+**Single label** — compares only `name`:
 
 ```python
-df.drop_duplicates(subset=["name", "dept"])
+r = df.drop_duplicates(subset="name")
+print(r.shape)
+print(dropped(r))
 ```
 
-Same result as above here (same output table), because in this dataset name and dept always move together. The point: a row is a duplicate only if **all listed columns** match.
+```
+(24, 5)
+      name   dept    city  salary  bonus
+2     Rafi     IT   Dhaka      50      5
+4     Mina     HR     Ctg      42      4
+14    Sara  Sales   Dhaka      55      6
+20  Tanvir     IT   Dhaka      68      8
+25     Jui  Sales     Ctg      50      5
+27   Karim  Sales  Sylhet      48      5
+```
 
-**Gotcha:** columns in `subset` must be hashable. A column holding lists fails:
+**Watch row 25:** Jui from Sales was removed only because an IT employee is also called Jui. That's a bug if they are different people.
+
+**List of labels** — a row counts as a duplicate only if **all** the listed columns match:
 
 ```python
-df.assign(tags=[[1]] * 8).drop_duplicates()
+r = df.drop_duplicates(subset=["name", "dept"])
+print(r.shape)
+print(dropped(r))
+```
+
+```
+(25, 5)
+      name   dept    city  salary  bonus
+2     Rafi     IT   Dhaka      50      5
+4     Mina     HR     Ctg      42      4
+14    Sara  Sales   Dhaka      55      6
+20  Tanvir     IT   Dhaka      68      8
+27   Karim  Sales  Sylhet      48      5
+```
+
+Now the Sales Jui is kept. Mina's and Tanvir's second rows are still dropped, because name + dept match even though salary differs.
+
+**Gotcha:** the columns being compared must be hashable. A column of lists fails:
+
+```python
+df.assign(tags=[[1]] * 30).drop_duplicates()
 ```
 
 ```
@@ -117,51 +224,100 @@ TypeError: unhashable type: 'list'
 
 | Value | Meaning |
 |---|---|
-| `'first'` (default) | keep the first occurrence, drop later ones |
-| `'last'` | keep the last occurrence, drop earlier ones |
-| `False` | drop **every** row that has a duplicate (keep only truly unique rows) |
+| `'first'` (default) | keep the first occurrence, drop the later ones |
+| `'last'` | keep the last occurrence, drop the earlier ones |
+| `False` | drop **every** row that has a duplicate, keeping only rows that appear once |
 
-**`keep='last'`** — useful when later rows are newer data (e.g., Mina's raise from 40 to 42):
-
-```python
-df.drop_duplicates(subset=["name", "dept"], keep="last")
-```
-
-```
-     name   dept    city  salary  bonus
-2    Rafi     IT   Dhaka      50      5
-3  Tanvir     IT   Dhaka      65      8
-4    Mina     HR     Ctg      42      4
-5    Sara  Sales   Dhaka      55      6
-6   Karim  Sales  Sylhet      48      5
-7    Nila    NaN   Dhaka      45      3
-```
-
-Rafi now comes from row 2 and Mina from row 4 (salary 42).
-
-**`keep=False`** — useful to find people who appear exactly once:
+Side-by-side on just Mina and Tanvir, to make the difference visible:
 
 ```python
-df.drop_duplicates(subset=["name", "dept"], keep=False)
+mt = df[df["name"].isin(["Mina", "Tanvir"])]
+mt.drop_duplicates(subset=["name", "dept"])                 # keep='first'
 ```
 
 ```
+     name dept   city  salary  bonus
+1    Mina   HR    Ctg      40      4
+3  Tanvir   IT  Dhaka      65      8
+```
+
+```python
+mt.drop_duplicates(subset=["name", "dept"], keep="last")
+```
+
+```
+      name dept   city  salary  bonus
+4     Mina   HR    Ctg      42      4
+20  Tanvir   IT  Dhaka      68      8
+```
+
+If later rows hold newer data (salary raises here), `keep='last'` keeps the up-to-date record.
+
+**`keep='last'` on the full dataset** — the rows removed are now the *earlier* copies:
+
+```python
+r = df.drop_duplicates(subset=["name", "dept"], keep="last")
+print(r.shape)
+print(dropped(r))
+```
+
+```
+(25, 5)
      name   dept    city  salary  bonus
+0    Rafi     IT   Dhaka      50      5
+1    Mina     HR     Ctg      40      4
 3  Tanvir     IT   Dhaka      65      8
 5    Sara  Sales   Dhaka      55      6
 6   Karim  Sales  Sylhet      48      5
-7    Nila    NaN   Dhaka      45      3
 ```
 
-All Rafi and all Mina rows are removed.
+**`keep=False`** — removes every row that repeats, so you see who appears exactly once:
+
+```python
+r = df.drop_duplicates(subset=["name", "dept"], keep=False)
+print(r.shape)
+print(dropped(r))
+```
+
+```
+(20, 5)
+      name   dept    city  salary  bonus
+0     Rafi     IT   Dhaka      50      5
+1     Mina     HR     Ctg      40      4
+2     Rafi     IT   Dhaka      50      5
+3   Tanvir     IT   Dhaka      65      8
+4     Mina     HR     Ctg      42      4
+5     Sara  Sales   Dhaka      55      6
+6    Karim  Sales  Sylhet      48      5
+14    Sara  Sales   Dhaka      55      6
+20  Tanvir     IT   Dhaka      68      8
+27   Karim  Sales  Sylhet      48      5
+```
+
+All 10 rows belonging to the 5 repeated people are gone, leaving 20 rows.
 
 ### 1.4 `ignore_index` — renumber the result
 
-- `False` (default): keep original index labels (notice the gaps: 0, 1, 3, 5 …).
-- `True`: relabel rows as `0, 1, …, n-1`.
+- `False` (default): keeps the original index labels, so there are gaps where rows were removed.
+- `True`: relabels the rows `0, 1, …, n-1`.
 
 ```python
-df.drop_duplicates(subset="name", ignore_index=True)
+df.drop_duplicates(subset="name").head(6)                    # ignore_index=False
+```
+
+```
+     name   dept    city  salary  bonus
+0    Rafi     IT   Dhaka      50      5
+1    Mina     HR     Ctg      40      4
+3  Tanvir     IT   Dhaka      65      8
+5    Sara  Sales   Dhaka      55      6
+6   Karim  Sales  Sylhet      48      5
+7    Nila    NaN   Dhaka      45      3
+```
+
+```python
+r = df.drop_duplicates(subset="name", ignore_index=True)
+r.head(6)
 ```
 
 ```
@@ -174,7 +330,18 @@ df.drop_duplicates(subset="name", ignore_index=True)
 5    Nila    NaN   Dhaka      45      3
 ```
 
-Equivalent to `.drop_duplicates(...).reset_index(drop=True)`.
+```python
+r.tail(3)                                                    # last label is 23 (24 rows)
+```
+
+```
+     name     dept   city  salary  bonus
+21   Omar       HR  Dhaka      43      4
+22   Ruma  Finance  Dhaka      71      9
+23  Zahid       IT    Ctg      63      7
+```
+
+Without `ignore_index`, those same three rows would be labelled 26, 28, 29. This is equivalent to `.drop_duplicates(...).reset_index(drop=True)`.
 
 ### 1.5 `inplace` — modify the original (deprecated)
 
@@ -184,15 +351,15 @@ Equivalent to `.drop_duplicates(...).reset_index(drop=True)`.
 ```python
 c = df.copy()
 ret = c.drop_duplicates(inplace=True)
-print(ret)
+print(ret, c.shape)
 ```
 
 ```
-None
+None (27, 5)
 Pandas4Warning: The inplace keyword in DataFrame.drop_duplicates is deprecated and will be removed in a future version (PDEP-8).
 ```
 
-`c` now equals the output of §1.1. Preferred style:
+Preferred style:
 
 ```python
 c = c.drop_duplicates()
@@ -200,7 +367,7 @@ c = c.drop_duplicates()
 
 ### 1.6 Note on `NaN`
 
-When comparing rows, `drop_duplicates` treats `NaN` values as **equal to each other** (two rows with `NaN` in the same column and equal everywhere else are duplicates). This is different from `NaN == NaN`, which is `False`.
+When comparing rows, `drop_duplicates` treats `NaN` values as **equal to each other**. Two rows with `NaN` in the same column and equal values everywhere else count as duplicates, even though `NaN == NaN` is `False`. Nila and Shanto both have `NaN` dept, but they differ in every other column, so both are kept.
 
 ---
 
@@ -211,17 +378,17 @@ DataFrame.groupby(by=None, level=None, *, as_index=True, sort=True,
                   group_keys=True, observed=True, dropna=True)
 ```
 
-**What it does:** splits rows into groups by some key, so you can then apply a function to each group and combine the results (split → apply → combine).
+**What it does:** it splits rows into groups by a key, so you can apply a function to each group and combine the results (split → apply → combine).
 
-**Returns:** a `DataFrameGroupBy` object. It does nothing visible on its own; you call `.sum()`, `.mean()`, `.agg()`, `.transform()`, `.apply()` etc. on it.
+**Returns:** a `DataFrameGroupBy` object. It shows nothing by itself; you call `.sum()`, `.mean()`, `.agg()`, `.transform()`, `.apply()` and so on, on it.
 
-`by` and `level` can be positional; the rest are keyword-only. Do **not** pass both `by` and `level`.
+`by` and `level` can be passed positionally; the rest are keyword-only. Do **not** pass both `by` and `level`.
 
-> There is no `axis` parameter in pandas 3.x (grouping columns was removed). To group columns, transpose first: `df.T.groupby(...)`.
+> pandas 3.x has no `axis` parameter (grouping columns was removed). To group columns, transpose first: `df.T.groupby(...)`.
 
 ### 2.1 `by` — what decides the groups
 
-`by` accepts several kinds of input. All examples sum `salary`.
+`by` accepts several kinds of input. The examples below aggregate `salary`.
 
 **(a) A column label**
 
@@ -231,58 +398,65 @@ df.groupby("dept")["salary"].sum()
 
 ```
 dept
-HR        82
-IT       165
-Sales    103
+Finance    351
+HR         243
+IT         544
+Sales      408
 Name: salary, dtype: int64
 ```
 
-(IT = 50 + 50 + 65 = 165. Nila is missing — see `dropna` in §2.7.)
+IT = 50+50+65+58+61+72+68+57+63 = 544. The two employees with `NaN` dept are missing; see `dropna` in §2.7.
 
-**(b) A list of labels** → one group per unique combination, result has a MultiIndex
+**(b) A list of labels** → one group per unique combination, and the result has a MultiIndex
 
 ```python
 df.groupby(["dept", "city"])["salary"].sum()
 ```
 
 ```
-dept   city  
-HR     Ctg        82
-IT     Dhaka     165
-Sales  Dhaka      55
-       Sylhet     48
+dept     city  
+Finance  Ctg       139
+         Dhaka     146
+         Sylhet     66
+HR       Ctg       121
+         Dhaka      81
+         Sylhet     41
+IT       Ctg       124
+         Dhaka     305
+         Sylhet    115
+Sales    Ctg       102
+         Dhaka     163
+         Sylhet    143
 Name: salary, dtype: int64
 ```
 
-**(c) A function** → called on each **index label**; its return value is the group
+**(c) A function** → it is called on each **index label**, and its return value is the group name
 
 ```python
-df.groupby(lambda i: "first4" if i < 4 else "last4")["salary"].sum()
+df.groupby(lambda i: "rows_0_14" if i < 15 else "rows_15_29")["salary"].sum()
 ```
 
 ```
-first4    205
-last4     190
+rows_0_14     804
+rows_15_29    831
 Name: salary, dtype: int64
 ```
-
-(Index 0–3: 50+40+50+65 = 205.)
 
 **(d) A dict** → maps **index labels** to group names
 
 ```python
-df.groupby({0: "A", 1: "B", 2: "A", 3: "B", 4: "A", 5: "B", 6: "A", 7: "B"})["salary"].sum()
+df.groupby({i: ("even" if i % 2 == 0 else "odd") for i in df.index})["salary"].sum()
 ```
 
 ```
-A    190
-B    205
+even    833
+odd     802
 Name: salary, dtype: int64
 ```
 
-(A = rows 0, 2, 4, 6 = 50+50+42+48 = 190.)
+(804 + 831 = 833 + 802 = 1635, the total salary.)
 
-**(e) A Series or array of the same length** → its values become the keys (a Series is aligned on the index first)
+**(e) A Series or array of the same length** → its values become the keys. A Series is aligned on the index first.
 
 ```python
 high = (df["salary"] >= 50).rename("high_salary")
@@ -291,67 +465,99 @@ df.groupby(high)["salary"].count()
 
 ```
 high_salary
-False    4
-True     4
+False    11
+True     19
 Name: salary, dtype: int64
 ```
 
-The group name comes from the Series name, so `rename` gives a readable label.
+The group name comes from the Series name; `rename` gives it a readable label.
 
-**(f) A `pd.Grouper`** → a grouping spec object (mostly used for time-based grouping with `freq=`)
+**(f) A `pd.Grouper`** → a grouping spec object, mostly used for time-based grouping with `freq=`
 
 ```python
-df.groupby(pd.Grouper(key="city"))["salary"].mean()
+df.groupby(pd.Grouper(key="city"))["salary"].mean().round(2)
 ```
 
 ```
 city
-Dhaka     53.0
-Ctg       41.0
-Sylhet    48.0
+Dhaka     56.92
+Ctg       53.00
+Sylhet    52.14
 Name: salary, dtype: float64
 ```
 
-Note the order is **not** sorted: `pd.Grouper` has its own `sort` argument, which defaults to `False`. With `pd.Grouper(key="city", sort=True)` you get `Ctg, Dhaka, Sylhet`.
+The order is **not** sorted: `pd.Grouper` has its own `sort` argument, which defaults to `False`. Pass it to sort:
+
+```python
+df.groupby(pd.Grouper(key="city", sort=True))["salary"].mean().round(2)
+```
+
+```
+city
+Ctg       53.00
+Dhaka     56.92
+Sylhet    52.14
+Name: salary, dtype: float64
+```
 
 **(g) A tuple** is treated as **one** key (a single MultiIndex column name), not as a list of keys. Use a list for multiple keys.
 
 ### 2.2 `level` — group by index level(s)
 
-Used when the row index is a MultiIndex. Pass level number(s) or level name(s).
+Use it when the row index is a MultiIndex. Pass level number(s) or level name(s).
 
 ```python
 idx = df.set_index(["dept", "city"])
+idx.head()
+```
 
-idx.groupby(level=0)["salary"].sum()          # by position
+```
+              name  salary  bonus
+dept city                        
+IT   Dhaka    Rafi      50      5
+HR   Ctg      Mina      40      4
+IT   Dhaka    Rafi      50      5
+     Dhaka  Tanvir      65      8
+HR   Ctg      Mina      42      4
+```
+
+**By position:**
+
+```python
+idx.groupby(level=0)["salary"].sum()
 ```
 
 ```
 dept
-HR        82
-IT       165
-Sales    103
+Finance    351
+HR         243
+IT         544
+Sales      408
 Name: salary, dtype: int64
 ```
 
+**By name:**
+
 ```python
-idx.groupby(level="city")["salary"].sum()     # by name
+idx.groupby(level="city")["salary"].sum()
 ```
 
 ```
 city
-Ctg        82
-Dhaka     265
-Sylhet     48
+Ctg       530
+Dhaka     740
+Sylhet    365
 Name: salary, dtype: int64
 ```
 
-Dhaka = 50+50+65+55+45 = 265. Nila is included here because her `NaN` is in `dept`, not in `city`.
+530 + 740 + 365 = 1635, so Nila and Shanto **are** included here: their `NaN` is in `dept`, not in `city`.
 
-### 2.3 `as_index` — keys in the index or as a column
+**Several levels** (`level=["dept", "city"]`) gives the same 12-row result as §2.1(b).
 
-- `True` (default): group keys become the result's index.
-- `False`: keys stay as normal columns ("SQL-style" `GROUP BY` output). Handy before merging or saving to CSV.
+### 2.3 `as_index` — keys in the index or as columns
+
+- `True` (default): the group keys become the result's index (see §2.1a).
+- `False`: the keys stay as normal columns ("SQL-style" `GROUP BY` output). Handy before a merge or saving to CSV.
 - No effect on filters (`head`, `tail`, `nth`) or transformations.
 
 ```python
@@ -359,143 +565,198 @@ df.groupby("dept", as_index=False)["salary"].sum()
 ```
 
 ```
-    dept  salary
-0     HR      82
-1     IT     165
-2  Sales     103
+      dept  salary
+0  Finance     351
+1       HR     243
+2       IT     544
+3    Sales     408
 ```
 
-Compare with §2.1(a), where `dept` was the index. Same as `.sum().reset_index()`.
+With multiple keys, you get one column per key instead of a MultiIndex:
+
+```python
+df.groupby(["dept", "city"], as_index=False)["salary"].sum()
+```
+
+```
+       dept    city  salary
+0   Finance     Ctg     139
+1   Finance   Dhaka     146
+2   Finance  Sylhet      66
+3        HR     Ctg     121
+4        HR   Dhaka      81
+5        HR  Sylhet      41
+6        IT     Ctg     124
+7        IT   Dhaka     305
+8        IT  Sylhet     115
+9     Sales     Ctg     102
+10    Sales   Dhaka     163
+11    Sales  Sylhet     143
+```
+
+This is the same as `.sum().reset_index()`.
 
 ### 2.4 `sort` — sort the group keys
 
 - `True` (default): groups come out in sorted key order.
-- `False`: groups come out in order of first appearance in the data. Can be faster.
-- It never reorders rows **inside** a group. No effect on filters or transformations.
+- `False`: groups come out in the order they first appear in the data. This can be faster.
+- It never reorders rows **inside** a group, and it has no effect on filters or transformations.
 
 ```python
-df.groupby("city")["salary"].sum()               # sort=True
+df.groupby("dept")["salary"].sum()                 # sort=True → alphabetical
 ```
 
 ```
-city
-Ctg        82
-Dhaka     265
-Sylhet     48
+dept
+Finance    351
+HR         243
+IT         544
+Sales      408
 Name: salary, dtype: int64
 ```
 
 ```python
-df.groupby("city", sort=False)["salary"].sum()
+df.groupby("dept", sort=False)["salary"].sum()     # order of first appearance
 ```
 
 ```
-city
-Dhaka     265
-Ctg        82
-Sylhet     48
+dept
+IT         544
+HR         243
+Sales      408
+Finance    351
 Name: salary, dtype: int64
 ```
 
-Dhaka is first because row 0 is in Dhaka.
+IT comes first because row 0 is IT, then HR (row 1), Sales (row 5), Finance (row 8).
 
 ### 2.5 `group_keys` — add group keys to `apply` results
 
-Only matters for **`.apply()`**. When your function returns a piece per group, should pandas put the group key as an extra outer index level?
+This only matters for **`.apply()`**. When your function returns a piece per group, should pandas add the group key as an extra outer index level?
 
 - `True` (default since 2.0): yes, add the key level.
-- `False`: no, return only the original row index.
+- `False`: no, keep only the original row index.
 
-**Example: centering salary within each department (returns same-shaped pieces)**
-
-```python
-df.groupby("dept", group_keys=True)[["salary"]].apply(lambda g: g - g.mean())
-```
-
-```
-         salary
-dept           
-HR    1    -1.0
-      4     1.0
-IT    0    -5.0
-      2    -5.0
-      3    10.0
-Sales 5     3.5
-      6    -3.5
-```
+**Example 1: centering salary within each department** (each piece has the same shape as its group; first 8 rows shown)
 
 ```python
-df.groupby("dept", group_keys=False)[["salary"]].apply(lambda g: g - g.mean())
+df.groupby("dept", group_keys=True)[["salary"]].apply(lambda g: g - g.mean()).round(2).head(8)
+```
+
+```
+            salary
+dept              
+Finance 8     -0.2
+        12     4.8
+        19    -4.2
+        23    -1.2
+        28     0.8
+HR      1     -0.5
+        4      1.5
+        10    -2.5
+```
+
+(Finance mean = 70.2, so row 8 is 70 − 70.2 = −0.2.)
+
+```python
+df.groupby("dept", group_keys=False)[["salary"]].apply(lambda g: g - g.mean()).round(2).head(8)
 ```
 
 ```
    salary
-0    -5.0
-1    -1.0
-2    -5.0
-3    10.0
-4     1.0
-5     3.5
-6    -3.5
+0  -10.44
+1   -0.50
+2  -10.44
+3    4.56
+4    1.50
+5    4.00
+6   -3.00
+8   -0.20
 ```
 
-**Example: top earner per department (returns a subset of each group)**
+With `False`, the rows go back to their original index order (row 7 is missing because its dept is `NaN`).
+
+**Example 2: top 2 earners per department** (the function returns a subset of each group)
 
 ```python
-df.groupby("dept", group_keys=True)[["salary"]].apply(lambda g: g.nlargest(1, "salary"))
+df.groupby("dept", group_keys=True)[["name", "salary"]].apply(lambda g: g.nlargest(2, "salary"))
 ```
 
 ```
-         salary
-dept           
-HR    4      42
-IT    3      65
-Sales 5      55
+              name  salary
+dept                      
+Finance 12   Hasan      75
+        28    Ruma      71
+HR      26    Omar      43
+        4     Mina      42
+IT      18   Nabil      72
+        20  Tanvir      68
+Sales   5     Sara      55
+        14    Sara      55
 ```
 
-With `group_keys=False` you get the same rows indexed only by `4, 3, 5`.
+```python
+df.groupby("dept", group_keys=False)[["name", "salary"]].apply(lambda g: g.nlargest(2, "salary"))
+```
 
-> For the "same shape" case, `groupby(...).transform(...)` (§3.7) is usually the cleaner tool.
+```
+      name  salary
+12   Hasan      75
+28    Ruma      71
+26    Omar      43
+4     Mina      42
+18   Nabil      72
+20  Tanvir      68
+5     Sara      55
+14    Sara      55
+```
+
+Without the key level you can't tell which department each row came from. Also notice that **Sara appears twice** in Sales: the duplicate wasn't removed first. That is why §3.7 runs `drop_duplicates` before grouping.
+
+> If the result has the same shape as the input, `groupby(...).transform(...)` (§3.7) is usually cleaner than `apply`.
 
 ### 2.6 `observed` — unused categories (only for Categorical keys)
 
-Only applies when a grouping key is `Categorical`. Categories can exist even when no row uses them.
+This applies only when a grouping key is `Categorical`. A category can exist even if no row uses it; here, `Marketing` has no employees.
 
-- `True` (default since pandas 3.0): show only categories that actually appear.
+- `True` (default since pandas 3.0): show only the categories that actually appear.
 - `False`: show every category, including empty ones.
 
 ```python
-cat = df.assign(dept=pd.Categorical(df["dept"], categories=["HR", "IT", "Sales", "Finance"]))
+cat = df.assign(dept=pd.Categorical(df["dept"],
+                                    categories=["Finance", "HR", "IT", "Sales", "Marketing"]))
 
-cat.groupby("dept")["salary"].sum()                    # observed=True
+cat.groupby("dept")["salary"].agg(["sum", "mean", "count"]).round(2)        # observed=True
 ```
 
 ```
-dept
-HR        82
-IT       165
-Sales    103
-Name: salary, dtype: int64
+         sum   mean  count
+dept                      
+Finance  351  70.20      5
+HR       243  40.50      6
+IT       544  60.44      9
+Sales    408  51.00      8
 ```
 
 ```python
-cat.groupby("dept", observed=False)["salary"].sum()
+cat.groupby("dept", observed=False)["salary"].agg(["sum", "mean", "count"]).round(2)
 ```
 
 ```
-dept
-HR          82
-IT         165
-Sales      103
-Finance      0
-Name: salary, dtype: int64
+           sum   mean  count
+dept                        
+Finance    351  70.20      5
+HR         243  40.50      6
+IT         544  60.44      9
+Sales      408  51.00      8
+Marketing    0    NaN      0
 ```
 
-`Finance` has no employees, so its sum is `0` (for `mean` it would be `NaN`). Useful for reports that must list every category.
+For an empty group, `sum` gives `0`, `count` gives `0`, and `mean` gives `NaN`. Use `observed=False` for reports that must list every category.
 
 ### 2.7 `dropna` — what to do with missing keys
 
-- `True` (default): rows whose key is `NaN` are dropped from the result.
+- `True` (default): rows whose key is `NaN` are left out of the result.
 - `False`: `NaN` becomes its own group.
 
 ```python
@@ -504,31 +765,41 @@ df.groupby("dept", dropna=False)["salary"].sum()
 
 ```
 dept
-HR        82
-IT       165
-Sales    103
-NaN       45
+Finance    351
+HR         243
+IT         544
+Sales      408
+NaN         89
 Name: salary, dtype: int64
 ```
 
-Nila (45) now shows up under `NaN`. With the default `dropna=True` she silently disappears (§2.1a) — a common source of "my totals don't add up" bugs.
-
-With transformations, `dropna=True` doesn't drop the row; it gives it `NaN`:
+Nila (45) and Shanto (44) form the `NaN` group, 89 in total. The default silently loses them:
 
 ```python
-df.groupby("dept")["salary"].transform("mean")
+(df["salary"].sum(),
+ df.groupby("dept")["salary"].sum().sum(),
+ df.groupby("dept", dropna=False)["salary"].sum().sum())
 ```
 
 ```
-0    55.0
-1    41.0
-2    55.0
-3    55.0
-4    41.0
-5    51.5
-6    51.5
-7     NaN
-Name: salary, dtype: float64
+(1635, 1546, 1635)
+```
+
+1635 − 1546 = 89 missing, a classic source of "my totals don't add up" bugs.
+
+With transformations, `dropna=True` doesn't drop the row. It fills that row with `NaN` (selected rows shown):
+
+```python
+df.assign(dept_avg=df.groupby("dept")["salary"].transform("mean").round(2)).loc[[5, 6, 7, 16, 17]]
+```
+
+```
+      name   dept    city  salary  bonus  dept_avg
+5     Sara  Sales   Dhaka      55      6      51.0
+6    Karim  Sales  Sylhet      48      5      51.0
+7     Nila    NaN   Dhaka      45      3       NaN
+16    Lima     HR  Sylhet      41      4      40.5
+17  Shanto    NaN     Ctg      44      3       NaN
 ```
 
 ---
@@ -539,26 +810,43 @@ Name: salary, dtype: float64
 DataFrame.transform(func, axis=0, *args, **kwargs)
 ```
 
-**What it does:** applies a function and returns a result with the **same length as the input** (one output value per input value). This is the key difference from `agg`, which shrinks data (e.g., a column → one number).
+**What it does:** it applies a function and returns a result with the **same length as the input**, one output value per input value. That's the key difference from `agg`, which shrinks the data (a column becomes one number).
 
 **Returns:** a `DataFrame` of the same length.
 
-**Raises:** `ValueError` if the result's length differs from the input.
+**Raises:** `ValueError` if the result's length differs from the input's.
 
-For these examples we use only the numeric columns:
+These examples use only the numeric columns. Every result has 30 rows, so only the **first 6 are shown**.
 
 ```python
 num = df[["salary", "bonus"]]
+num.sum()
+```
+
+```
+salary    1635
+bonus      174
+dtype: int64
+```
+
+```python
+num.mean()
+```
+
+```
+salary    54.5
+bonus      5.8
+dtype: float64
 ```
 
 ### 3.1 `func` — the function to apply (required)
 
-Four accepted forms.
+`func` accepts four forms.
 
-**(a) A function** (lambda, your own `def`, or a NumPy ufunc)
+**(a) A function** — a lambda, your own `def`, or a NumPy ufunc
 
 ```python
-num.transform(lambda x: x * 1000)      # thousand BDT → BDT
+num.transform(lambda x: x * 1000).head(6)       # thousand BDT → BDT
 ```
 
 ```
@@ -569,12 +857,10 @@ num.transform(lambda x: x * 1000)      # thousand BDT → BDT
 3   65000   8000
 4   42000   4000
 5   55000   6000
-6   48000   5000
-7   45000   3000
 ```
 
 ```python
-num.transform(np.sqrt).round(2)
+num.transform(np.sqrt).round(2).head(6)
 ```
 
 ```
@@ -585,16 +871,14 @@ num.transform(np.sqrt).round(2)
 3    8.06   2.83
 4    6.48   2.00
 5    7.42   2.45
-6    6.93   2.24
-7    6.71   1.73
 ```
 
-The function must work either on the whole DataFrame or when passed column-by-column (as `DataFrame.apply` would).
+The function must work either on the whole DataFrame or when passed one column at a time (the way `DataFrame.apply` does).
 
-**(b) A string** naming a pandas/NumPy method
+**(b) A string** naming a pandas or NumPy method
 
 ```python
-num.transform("cumsum")      # running total
+num.transform("cumsum").head(6)                 # running total
 ```
 
 ```
@@ -605,35 +889,42 @@ num.transform("cumsum")      # running total
 3     205     22
 4     247     26
 5     302     32
-6     350     37
-7     395     40
 ```
 
-**(c) A list of functions/names** → every function is applied to every column; columns become a MultiIndex `(column, function)`
+```python
+num.transform("cumsum").tail(3)                 # last row = column total
+```
+
+```
+    salary  bonus
+27    1501    158
+28    1572    167
+29    1635    174
+```
+
+**(c) A list of functions/names** → every function is applied to every column, and the columns become a MultiIndex `(column, function)`
 
 ```python
-num.transform(["cumsum", lambda x: x - x.mean()])
+num.transform(["cumsum", lambda x: x - x.mean()]).round(3).head(6)
 ```
 
 ```
   salary           bonus         
   cumsum <lambda> cumsum <lambda>
-0     50    0.625      5      0.0
-1     90   -9.375      9     -1.0
-2    140    0.625     14      0.0
-3    205   15.625     22      3.0
-4    247   -7.375     26     -1.0
-5    302    5.625     32      1.0
-6    350   -1.375     37      0.0
-7    395   -4.375     40     -2.0
+0     50     -4.5      5     -0.8
+1     90    -14.5      9     -1.8
+2    140     -4.5     14     -0.8
+3    205     10.5     22      2.2
+4    247    -12.5     26     -1.8
+5    302      0.5     32      0.2
 ```
 
-(Mean salary = 395 / 8 = 49.375, so row 0 → 50 − 49.375 = 0.625.)
+(Row 0: salary 50 − 54.5 = −4.5; bonus 5 − 5.8 = −0.8.)
 
-**(d) A dict** → `{column: function}`, a different function per column. Columns not in the dict are dropped.
+**(d) A dict** → `{column: function}`, a different function per column. Columns not listed in the dict are dropped.
 
 ```python
-num.transform({"salary": lambda x: x * 1000, "bonus": "cumsum"})
+num.transform({"salary": lambda x: x * 1000, "bonus": "cumsum"}).head(6)
 ```
 
 ```
@@ -644,14 +935,12 @@ num.transform({"salary": lambda x: x * 1000, "bonus": "cumsum"})
 3   65000     22
 4   42000     26
 5   55000     32
-6   48000     37
-7   45000     40
 ```
 
 Dict values can also be lists:
 
 ```python
-num.transform({"salary": ["cumsum", "sqrt"]}).round(2)
+num.transform({"salary": ["cumsum", "sqrt"]}).round(2).head(6)
 ```
 
 ```
@@ -663,8 +952,6 @@ num.transform({"salary": ["cumsum", "sqrt"]}).round(2)
 3    205  8.06
 4    247  6.48
 5    302  7.42
-6    350  6.93
-7    395  6.71
 ```
 
 If an object is both list-like and dict-like, it is treated as a dict.
@@ -673,31 +960,29 @@ If an object is both list-like and dict-like, it is treated as a dict.
 
 | Value | `func` receives | Use for |
 |---|---|---|
-| `0` or `'index'` (default) | each **column** (a Series going down) | per-column operations |
-| `1` or `'columns'` | each **row** (a Series going across) | per-row operations |
+| `0` or `'index'` (default) | each **column** (a Series running down) | per-column operations |
+| `1` or `'columns'` | each **row** (a Series running across) | per-row operations |
 
-Same function, different direction — "divide by the total":
-
-```python
-num.transform(lambda s: s / s.sum()).round(3)            # axis=0: share of column total
-```
-
-```
-   salary  bonus
-0   0.127  0.125
-1   0.101  0.100
-2   0.127  0.125
-3   0.165  0.200
-4   0.106  0.100
-5   0.139  0.150
-6   0.122  0.125
-7   0.114  0.075
-```
-
-(Row 0 salary: 50 / 395 = 0.127.)
+The same function, "divide by the total", in each direction:
 
 ```python
-num.transform(lambda s: s / s.sum(), axis=1).round(3)    # axis=1: share of the row total
+num.transform(lambda s: s / s.sum()).round(4).head(6)          # axis=0: share of column total
+```
+
+```
+   salary   bonus
+0  0.0306  0.0287
+1  0.0245  0.0230
+2  0.0306  0.0287
+3  0.0398  0.0460
+4  0.0257  0.0230
+5  0.0336  0.0345
+```
+
+(Row 0 salary: 50 / 1635 = 0.0306. Row 0 bonus: 5 / 174 = 0.0287.)
+
+```python
+num.transform(lambda s: s / s.sum(), axis=1).round(3).head(6)  # axis=1: share of the row total
 ```
 
 ```
@@ -708,21 +993,19 @@ num.transform(lambda s: s / s.sum(), axis=1).round(3)    # axis=1: share of the 
 3   0.890  0.110
 4   0.913  0.087
 5   0.902  0.098
-6   0.906  0.094
-7   0.938  0.062
 ```
 
-(Row 0: 50 / (50 + 5) = 0.909.) `axis="columns"` gives the identical result.
+(Row 0: 50 / (50 + 5) = 0.909.) `axis="columns"` gives an identical result (`.equals(...)` returns `True`).
 
 ### 3.3 `*args` — extra positional arguments for `func`
 
-Anything after `axis` is forwarded to `func` positionally.
+Anything after `axis` is passed on to `func` positionally.
 
 ```python
 def add_pct(x, pct):
     return x * (1 + pct / 100)
 
-num.transform(add_pct, 0, 10)      # axis=0, then pct=10 → 10% raise
+num.transform(add_pct, 0, 10).head(6)        # axis=0, then pct=10 → 10% raise
 ```
 
 ```
@@ -733,11 +1016,9 @@ num.transform(add_pct, 0, 10)      # axis=0, then pct=10 → 10% raise
 3    71.5    8.8
 4    46.2    4.4
 5    60.5    6.6
-6    52.8    5.5
-7    49.5    3.3
 ```
 
-**Pitfall:** because `axis` comes before `*args`, the first extra positional value is taken as `axis`:
+**Pitfall:** `axis` comes before `*args`, so the first extra positional value is taken as `axis`:
 
 ```python
 num.transform(add_pct, 10)
@@ -747,7 +1028,7 @@ num.transform(add_pct, 10)
 ValueError: No axis named 10 for object type DataFrame
 ```
 
-So either pass `axis` explicitly before the args, or (better) use `**kwargs`.
+So either pass `axis` explicitly before the args or, better, use `**kwargs`.
 
 ### 3.4 `**kwargs` — extra keyword arguments for `func`
 
@@ -755,7 +1036,7 @@ So either pass `axis` explicitly before the args, or (better) use `**kwargs`.
 def scale(x, factor=1, offset=0):
     return x * factor + offset
 
-num.transform(scale, factor=1000, offset=500)
+num.transform(scale, factor=1000, offset=500).head(6)
 ```
 
 ```
@@ -766,14 +1047,12 @@ num.transform(scale, factor=1000, offset=500)
 3   65500   8500
 4   42500   4500
 5   55500   6500
-6   48500   5500
-7   45500   3500
 ```
 
-Mixing both (`axis=0`, `factor=2` positionally, `offset=1` by keyword):
+Mixing both: `axis=0` and `factor=2` positionally, `offset=1` by keyword.
 
 ```python
-num.transform(scale, 0, 2, offset=1)
+num.transform(scale, 0, 2, offset=1).head(6)
 ```
 
 ```
@@ -784,58 +1063,85 @@ num.transform(scale, 0, 2, offset=1)
 3     131     17
 4      85      9
 5     111     13
-6      97     11
-7      91      7
 ```
 
 ### 3.5 When `transform` raises `ValueError`
 
-The output must keep the input's length. Aggregations or filtering break that:
+The output must keep the input's length. Aggregating or filtering breaks that:
 
 ```python
 num.transform("sum")                    # aggregates to 1 value per column
-num.transform(lambda x: x.head(3))      # returns only 3 rows
+num.transform(lambda x: x.head(3))      # returns only 3 of 30 rows
 ```
 
 ```
 ValueError: Function did not transform
 ```
 
-Use `num.agg("sum")` for aggregations.
+For aggregations, use `num.agg("sum")`.
 
 ### 3.6 Don't mutate inside `func`
 
-Functions that modify the object they receive (e.g., `x.iloc[0] = 0` or in-place `x += 1`) are unsupported and can give wrong results or errors. Always **return a new value**.
+Functions that modify the object they receive (for example `x.iloc[0] = 0`, or an in-place `x += 1`) are not supported. They can produce wrong results or errors. Always **return a new value**.
 
 ### 3.7 Bonus: `groupby` + `transform` (the most common real use)
 
-`DataFrame.transform` alone works on whole columns. Combined with `groupby`, it computes a per-group value and **broadcasts it back to every row of that group**, so the result lines up with the original DataFrame. This is how you add "group statistic" columns without a merge.
+On its own, `DataFrame.transform` works on whole columns. Combined with `groupby`, it computes one value per group and **broadcasts it back to every row of that group**. The result lines up with the original DataFrame, so you can add "group statistic" columns without a merge.
 
 All three functions together on the same dataset:
 
 ```python
 out = (
-    df.drop_duplicates(ignore_index=True)                       # 1. remove exact duplicate (Rafi)
+    df.drop_duplicates(ignore_index=True)        # 1. remove the 3 exact duplicates → 27 rows
       .assign(
-          dept_avg=lambda d: d.groupby("dept")["salary"].transform("mean"),      # 2. per-dept mean on every row
-          diff=lambda d: d["salary"] - d.groupby("dept")["salary"].transform("mean"),  # 3. distance from dept mean
+          dept_avg=lambda d: d.groupby("dept")["salary"].transform("mean").round(2),       # 2. dept mean on every row
+          diff=lambda d: (d["salary"] - d.groupby("dept")["salary"].transform("mean")).round(2),  # 3. distance from it
       )
 )
 print(out)
 ```
 
 ```
-     name   dept    city  salary  bonus  dept_avg  diff
-0    Rafi     IT   Dhaka      50      5      57.5  -7.5
-1    Mina     HR     Ctg      40      4      41.0  -1.0
-2  Tanvir     IT   Dhaka      65      8      57.5   7.5
-3    Mina     HR     Ctg      42      4      41.0   1.0
-4    Sara  Sales   Dhaka      55      6      51.5   3.5
-5   Karim  Sales  Sylhet      48      5      51.5  -3.5
-6    Nila    NaN   Dhaka      45      3       NaN   NaN
+      name     dept    city  salary  bonus  dept_avg   diff
+0     Rafi       IT   Dhaka      50      5     61.75 -11.75
+1     Mina       HR     Ctg      40      4     40.50  -0.50
+2   Tanvir       IT   Dhaka      65      8     61.75   3.25
+3     Mina       HR     Ctg      42      4     40.50   1.50
+4     Sara    Sales   Dhaka      55      6     50.83   4.17
+5    Karim    Sales  Sylhet      48      5     50.83  -2.83
+6     Nila      NaN   Dhaka      45      3       NaN    NaN
+7     Arif  Finance     Ctg      70      9     70.20  -0.20
+8      Jui       IT  Sylhet      58      6     61.75  -3.75
+9   Sabbir       HR   Dhaka      38      3     40.50  -2.50
+10   Tania    Sales     Ctg      52      5     50.83   1.17
+11   Hasan  Finance   Dhaka      75     10     70.20   4.80
+12    Rumi       IT     Ctg      61      7     61.75  -0.75
+13  Faisal    Sales  Sylhet      47      4     50.83  -3.83
+14    Lima       HR  Sylhet      41      4     40.50   0.50
+15  Shanto      NaN     Ctg      44      3       NaN    NaN
+16   Nabil       IT   Dhaka      72      9     61.75  10.25
+17   Priya  Finance  Sylhet      66      8     70.20  -4.20
+18  Tanvir       IT   Dhaka      68      8     61.75   6.25
+19    Mitu       HR     Ctg      39      3     40.50  -1.50
+20   Rakib    Sales   Dhaka      53      5     50.83   2.17
+21    Sumi  Finance     Ctg      69      8     70.20  -1.20
+22   Jamal       IT  Sylhet      57      6     61.75  -4.75
+23     Jui    Sales     Ctg      50      5     50.83  -0.83
+24    Omar       HR   Dhaka      43      4     40.50   2.50
+25    Ruma  Finance   Dhaka      71      9     70.20   0.80
+26   Zahid       IT     Ctg      63      7     61.75   1.25
 ```
 
-After dropping the duplicate Rafi, IT's mean changes from 55.0 (§2.7) to (50 + 65) / 2 = 57.5. That's a good example of why you deduplicate **before** computing group statistics. Nila gets `NaN` because of `dropna=True`; use `groupby("dept", dropna=False)` to give her her own group.
+**Why deduplicate first?** Compare the department means before and after:
+
+| dept | mean on raw `df` | mean after `drop_duplicates()` | reason |
+|---|---|---|---|
+| Finance | 70.20 | 70.20 | no duplicates |
+| HR | 40.50 | 40.50 | Mina's rows differ, so both are kept |
+| IT | 60.44 | **61.75** | duplicate Rafi (50) removed: 544 / 9 → 494 / 8 |
+| Sales | 51.00 | **50.83** | duplicate Sara (55) and Karim (48) removed: 408 / 8 → 305 / 6 |
+
+Nila and Shanto get `NaN` because of `dropna=True`. Use `groupby("dept", dropna=False)` to give them their own group.
 
 ---
 
@@ -843,18 +1149,18 @@ After dropping the duplicate Rafi, IT's mean changes from 55.0 (§2.7) to (50 + 
 
 | Function | Parameter | Default | One-line meaning |
 |---|---|---|---|
-| `drop_duplicates` | `subset` | `None` (all cols) | columns that define a duplicate |
+| `drop_duplicates` | `subset` | `None` (all cols) | the columns that define a duplicate |
 | | `keep` | `'first'` | which copy survives: `'first'`, `'last'`, `False` (none) |
 | | `inplace` | `False` | modify in place; **deprecated in 3.1** |
-| | `ignore_index` | `False` | renumber result 0…n-1 |
+| | `ignore_index` | `False` | renumber the result 0…n-1 |
 | `groupby` | `by` | `None` | label / list / function / dict / Series / `Grouper` |
 | | `level` | `None` | group by MultiIndex level(s) |
-| | `as_index` | `True` | keys as index (`True`) or as columns (`False`) |
-| | `sort` | `True` | sort group keys |
-| | `group_keys` | `True` | add key level to `apply` results |
+| | `as_index` | `True` | keys as the index (`True`) or as columns (`False`) |
+| | `sort` | `True` | sort the group keys |
+| | `group_keys` | `True` | add a key level to `apply` results |
 | | `observed` | `True` (since 3.0) | hide unused categorical categories |
-| | `dropna` | `True` | drop `NaN` keys (`False` = make `NaN` a group) |
+| | `dropna` | `True` | drop `NaN` keys (`False` makes `NaN` its own group) |
 | `transform` | `func` | required | function / string / list / dict |
 | | `axis` | `0` | `0` = per column, `1` = per row |
-| | `*args` | — | extra positional args for `func` (come after `axis`!) |
+| | `*args` | — | extra positional args for `func` (they come after `axis`!) |
 | | `**kwargs` | — | extra keyword args for `func` |
