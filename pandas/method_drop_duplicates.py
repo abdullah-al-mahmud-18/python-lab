@@ -19,4 +19,40 @@ df = pd.DataFrame({
               8, 3, 5, 8, 6, 5, 4, 5, 9, 7],
 })
 
-print(df.shape)
+LB = '='*100
+
+def dropped(result):
+    return df.loc[df.index.difference(result.index)]
+
+def p(obj):
+    print(obj)
+    print(LB)
+
+# No parameters
+no_param_flag = False
+
+if no_param_flag:
+    duplicates = df[df.duplicated(keep=False)]
+    r = df.drop_duplicates()
+    p(r.shape)
+    p(r)
+    p(dropped(r))
+    p(duplicates)
+
+# subset
+subset_flag = False
+
+if subset_flag:
+    p(df)
+    r = df.drop_duplicates(["name", "dept"])
+    p(r.shape)
+    p(dropped(r))
+
+# keep
+keep_flag = True
+
+if keep_flag:
+    p(df)
+    r = df.drop_duplicates(["name", "dept"], keep=False)
+    p(r.shape)
+    p(dropped(r))
