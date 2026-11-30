@@ -5,8 +5,11 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "beautifulsoup4>=4.15.0",
+    "ftfy>=6.3.1",
     "matplotlib>=3.11.2",
     "pandas>=3.1.0",
+    "pyarrow>=26.0.1",
     "scikit-learn>=1.9.1",
     "torch>=2.13.0",
     "torchvision>=0.28.0",
@@ -20,3 +23,10 @@ explicit = true
 [tool.uv.sources]
 torch = { index = "pytorch-cu132" }
 torchvision = { index = "pytorch-cu132" }
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.170.24",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
